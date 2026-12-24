@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "version": "1.0.0",
+  "dependencies": {
+    "@supabase/supabase-js": "^2.91.0",
+    "chess.js": "^1.4.0"
+  }
+}
