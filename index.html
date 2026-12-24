@@ -26,6 +26,16 @@ select{width:100%}button{cursor:pointer;background:#304958;font-weight:650}butto
 #moves{max-height:180px;overflow:auto;background:#101b24;border-radius:10px;padding:10px;font:13px ui-monospace,monospace;color:#d9e5e8;white-space:pre-wrap}
 .note{margin-top:14px;padding:12px;background:#263b49;border-radius:12px;color:#d9e5e8;font-size:13px;line-height:1.5}
 @media(max-width:800px){main{grid-template-columns:1fr}.panel{padding:12px}#board{border-width:5px}}
+
+#onlinePanel{margin-top:18px;padding:14px;background:#13212b;border:1px solid #ffffff20;border-radius:14px}
+#onlinePanel h2{margin:0 0 8px}
+.online-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.online-actions button{min-width:0}
+#onlinePanel input{width:100%;margin-top:8px;text-transform:uppercase}
+#onlineStatus{font-size:13px;color:var(--accent);margin-top:10px;min-height:20px;line-height:1.4}
+#onlineRoom{font-size:22px;font-weight:800;letter-spacing:.18em;color:var(--gold);margin-top:5px}
+#onlinePanel button:disabled{opacity:.45;cursor:not-allowed}
+@media(max-width:800px){.online-actions{grid-template-columns:1fr}}
 </style></head>
 <body>
 <header><h1>♟ CHESS LADDER</h1><p>Play. Improve. Climb.</p></header>
@@ -44,11 +54,26 @@ select{width:100%}button{cursor:pointer;background:#304958;font-weight:650}butto
  <select id="difficulty"><option value="easier">A little easier than me</option><option value="equal" selected>About my level</option><option value="harder">A little harder than me</option></select>
  <div class="small" id="botrating">Bot target: around 100 ELO</div>
  <div class="note" id="ratingnote">Your first three completed games are placement games. Your initial rating will be between 100 and 300 based on your results. After that, ratings change after each game.</div>
+ 
+ <section id="onlinePanel">
+  <h2>Play online</h2>
+  <div class="small">Play a real person instead of the practice bot.</div>
+  <div class="online-actions">
+   <button id="playOnline" class="primary" disabled>Find opponent</button>
+   <button id="cancelOnline" disabled>Cancel search</button>
+   <button id="createRoom" disabled>Challenge a friend</button>
+   <button id="joinRoom" disabled>Join a friend</button>
+  </div>
+  <input id="roomCodeInput" maxlength="6" placeholder="Enter 6-character room code" aria-label="Friend room code">
+  <div id="onlineRoom"></div>
+  <div id="onlineStatus">Connecting to online play…</div>
+ </section>
  <h2 style="margin-top:20px">Move history</h2><div id="moves">No moves yet.</div>
  <div class="note">This first version plays locally against one adaptive practice bot. Your rating is saved on this device. Online matchmaking between real people needs a shared online database and live connection, which we'll add in the next stage.</div>
 </aside></main>
 <script type="module">
 import { Chess } from 'https://cdn.jsdelivr.net/npm/chess.js@1.4.0/+esm';
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 const game=new Chess();
 const board=document.querySelector('#board');
 const spriteCols={k:0,q:1,r:2,b:3,n:4,p:5};
@@ -144,11 +169,12 @@ function render(){
   }
   el.addEventListener('click',()=>clickSquare(sq));board.append(el);
  }
- document.querySelector('#status').textContent=game.isGameOver()?game.isCheckmate()?(game.turn()==='w'?'Checkmate — bot wins.':'Checkmate — you win!'): 'Game drawn.':busy?'Bot is thinking…':game.turn()==='w'?'Your turn — choose a white piece.':'Bot to move.';
+ document.querySelector('#status').textContent=onlineGame?(game.isGameOver()?(game.isCheckmate()?(game.turn()==='w'?'Checkmate — Black wins.':'Checkmate — White wins.'):'Game drawn.':game.turn()===(onlineColor==='white'?'w':'b')?'Your turn.':'Opponent’s turn…'):(game.isGameOver()?game.isCheckmate()?(game.turn()==='w'?'Checkmate — bot wins.':'Checkmate — you win!'):'Game drawn.':busy?'Bot is thinking…':game.turn()==='w'?'Your turn — choose a white piece.':'Bot to move.');
  const sans=game.history();document.querySelector('#moves').textContent=sans.length?sans.map((m,i)=>(i%2===0?`${Math.floor(i/2)+1}. `:'')+m).join('  '):'No moves yet.';
 }
 function clickSquare(sq){
- if(busy||pendingPromotion||game.isGameOver()||game.turn()!=='w')return;
+ const ownColor=onlineGame?(onlineColor==='white'?'w':'b'):'w';
+ if(busy||pendingPromotion||game.isGameOver()||game.turn()!==ownColor)return;
  if(selected){
   const m=legal.find(x=>x.to===sq);
   if(m){
@@ -158,7 +184,7 @@ function clickSquare(sq){
   }
  }
  const p=game.get(sq);
- if(p&&p.color==='w'){selected=sq;legal=game.moves({square:sq,verbose:true});}
+ if(p&&p.color===ownColor){selected=sq;legal=game.moves({square:sq,verbose:true});}
  else{selected=null;legal=[];}
  render();
 }
@@ -168,6 +194,7 @@ function showPromotionChooser(){
  host.querySelectorAll('button').forEach(btn=>btn.onclick=()=>{if(!pendingPromotion)return;const p=pendingPromotion;const choice=btn.dataset.piece;pendingPromotion=null;host.innerHTML='';completePlayerMove(p.from,p.to,choice);});
 }
 function completePlayerMove(from,to,promotion){
+ if(onlineGame){submitOnlineMove(from,to,promotion);return;}
  const played=game.move({from,to,promotion});playMoveSound(played,'self');
  selected=null;legal=[];render();
  if(game.isGameOver())finish();else botTurn();
@@ -215,6 +242,7 @@ function finish(){
 }
 
 document.querySelector('#new').onclick=()=>{
+ if(onlineGame){setOnlineStatus('You are in an online game. Finish or leave it before starting a practice game.');return;}
  gameRun++;
  busy=false;
  finish.recorded=false;
@@ -232,6 +260,93 @@ document.querySelector('#undo').onclick=()=>{if(busy)return;game.undo();if(game.
 document.querySelector('#flip').onclick=()=>{flipped=!flipped;render()};
 document.querySelector('#difficulty').onchange=renderProfile;
 renderProfile();render();
+
+let supabaseClient=null, onlineUser=null, onlineGame=null, onlineColor=null, gameChannel=null, matchTimer=null, onlineBusy=false;
+const onlineStatus=document.querySelector('#onlineStatus');
+function setOnlineStatus(message){if(onlineStatus)onlineStatus.textContent=message;}
+function setOnlineButtons(enabled){for(const id of ['playOnline','createRoom','joinRoom'])document.querySelector('#'+id).disabled=!enabled;document.querySelector('#cancelOnline').disabled=enabled;}
+async function onlineRequest(path,body){
+ const session=(await supabaseClient.auth.getSession()).data.session;
+ const response=await fetch(path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(session?{Authorization:'Bearer '+session.access_token}:{})},...(body?{body:JSON.stringify(body)}:{})});
+ const data=await response.json();if(!response.ok)throw new Error(data.error||'Online request failed.');return data;
+}
+async function refreshOnlineProfile(){
+ try{const data=await onlineRequest('/api/profile');if(data.profile){profile.rating=data.profile.rating;profile.played=data.profile.games_played;profile.w=data.profile.wins;profile.d=data.profile.draws;profile.l=data.profile.losses;save();renderProfile();}}catch(e){console.warn(e);}
+}
+async function initOnline(){
+ try{
+  const configResponse=await fetch('/api/config');const config=await configResponse.json();if(!configResponse.ok)throw new Error(config.error||'Supabase is not configured.');
+  supabaseClient=createClient(config.url,config.key);
+  let session=(await supabaseClient.auth.getSession()).data.session;
+  if(!session){const signed=await supabaseClient.auth.signInAnonymously();if(signed.error)throw signed.error;session=signed.data.session;}
+  onlineUser=session.user;setOnlineButtons(true);setOnlineStatus('You’re connected. Find an opponent or create a friend room.');await refreshOnlineProfile();
+ }catch(e){setOnlineStatus('Online play setup needed: '+(e.message||'Could not connect.'));console.error(e);}
+}
+function stopGameChannel(){if(gameChannel&&supabaseClient)supabaseClient.removeChannel(gameChannel);gameChannel=null;}
+function applyOnlineGame(row){
+ if(!row)return;
+ onlineGame=row;game.load(row.fen);selected=null;legal=[];busy=false;
+ if(onlineColor==='black')flipped=true;
+ document.querySelector('#new').disabled=true;document.querySelector('#undo').disabled=true;
+ render();
+ if(row.status==='completed'){
+  const outcome=row.result==='draw'?'The game ended in a draw.':row.result==='white'?'White wins!':'Black wins!';
+  setOnlineStatus(outcome+' Your online rating has been updated.');
+  refreshOnlineProfile();
+ }else if(row.status==='active'){
+  setOnlineStatus('Game started! You are playing '+onlineColor+'.');
+ }
+}
+async function watchOnlineGame(gameId){
+ stopGameChannel();
+ const {data,error}=await supabaseClient.from('chess_games').select('*').eq('id',gameId).single();
+ if(error)throw error;
+ if(!data.black_player){setOnlineStatus('Room created. Waiting for your friend to join…');}
+ applyOnlineGame(data);
+ gameChannel=supabaseClient.channel('chess-game-'+gameId).on('postgres_changes',{event:'UPDATE',schema:'public',table:'chess_games',filter:'id=eq.'+gameId},payload=>{
+  const row=payload.new;if(row.status==='active'||row.status==='completed')applyOnlineGame(row);
+ }).subscribe();
+}
+async function startMatchedGame(info){
+ if(matchTimer){clearInterval(matchTimer);matchTimer=null;}
+ const {data,error}=await supabaseClient.from('chess_games').select('*').eq('id',info.game_id).single();if(error)throw error;
+ onlineColor=info.color;await watchOnlineGame(info.game_id);applyOnlineGame(data);
+}
+async function findOnlineOpponent(){
+ if(!supabaseClient||onlineBusy)return;onlineBusy=true;setOnlineButtons(false);setOnlineStatus('Looking for another player… keep this page open.');
+ try{
+  const check=async()=>{const {data,error}=await supabaseClient.rpc('chess_find_match');if(error)throw error;if(data.state==='matched'){await startMatchedGame(data);onlineBusy=false;return true;}return false;};
+  if(await check())return;
+  matchTimer=setInterval(async()=>{try{if(await check()){clearInterval(matchTimer);matchTimer=null;}}catch(e){clearInterval(matchTimer);matchTimer=null;onlineBusy=false;setOnlineButtons(true);setOnlineStatus(e.message);}},2200);
+  document.querySelector('#cancelOnline').disabled=false;
+ }catch(e){onlineBusy=false;setOnlineButtons(true);setOnlineStatus(e.message);}
+}
+async function cancelOnlineSearch(){
+ if(matchTimer){clearInterval(matchTimer);matchTimer=null;}
+ if(supabaseClient)await supabaseClient.rpc('chess_leave_queue');
+ onlineBusy=false;setOnlineButtons(true);setOnlineStatus('Search cancelled.');
+}
+async function createFriendRoom(){
+ try{setOnlineButtons(false);const {data,error}=await supabaseClient.rpc('chess_create_friend_game');if(error)throw error;onlineColor='white';document.querySelector('#onlineRoom').textContent=data.room_code;setOnlineStatus('Share this code with your friend: '+data.room_code);await watchOnlineGame(data.game_id);document.querySelector('#cancelOnline').disabled=false;}
+ catch(e){setOnlineButtons(true);setOnlineStatus(e.message);}
+}
+async function joinFriendRoom(){
+ const code=document.querySelector('#roomCodeInput').value.trim().toUpperCase();if(code.length!==6){setOnlineStatus('Enter the 6-character room code first.');return;}
+ try{setOnlineButtons(false);const {data,error}=await supabaseClient.rpc('chess_join_friend_game',{p_room_code:code});if(error)throw error;onlineColor='black';document.querySelector('#onlineRoom').textContent='';await watchOnlineGame(data.game_id);}
+ catch(e){setOnlineButtons(true);setOnlineStatus(e.message);}
+}
+async function submitOnlineMove(from,to,promotion){
+ if(onlineBusy)return;onlineBusy=true;setOnlineStatus('Sending your move…');
+ try{const result=await onlineRequest('/api/move',{gameId:onlineGame.id,from,to,promotion});applyOnlineGame(result.game);if(result.ratings){const mine=result.ratings.find(p=>p.player_id===onlineUser.id);if(mine){profile.rating=mine.rating;profile.played=mine.games_played;profile.w=mine.wins;profile.d=mine.draws;profile.l=mine.losses;save();renderProfile();}}}
+ catch(e){setOnlineStatus(e.message);}
+ finally{onlineBusy=false;}
+}
+document.querySelector('#playOnline').addEventListener('click',findOnlineOpponent);
+document.querySelector('#cancelOnline').addEventListener('click',cancelOnlineSearch);
+document.querySelector('#createRoom').addEventListener('click',createFriendRoom);
+document.querySelector('#joinRoom').addEventListener('click',joinFriendRoom);
+initOnline();
+
 let startSoundPlayed=false;
 document.addEventListener('pointerdown',()=>{if(!startSoundPlayed){startSoundPlayed=true;playSound('start');}},{once:true});
 </script></body></html>
