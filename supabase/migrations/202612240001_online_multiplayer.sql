@@ -9,7 +9,7 @@ create table if not exists public.chess_games (
   black_player uuid references auth.users(id) on delete cascade,
   room_code text unique,
   status text not null default 'waiting' check (status in ('waiting','active','completed','cancelled')),
-  fen text not null default 'start',
+  fen text not null default 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
   pgn text not null default '',
   result text check (result in ('white','black','draw')),
   created_at timestamptz not null default now(),
