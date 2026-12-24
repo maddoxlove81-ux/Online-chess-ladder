@@ -4,5 +4,11 @@
   "dependencies": {
     "@supabase/supabase-js": "^2.91.0",
     "chess.js": "^1.4.0"
+  },
+  "scripts": {
+    "build": "esbuild online.js --bundle --format=esm --platform=browser --target=es2020 --outfile=online.bundle.js"
+  },
+  "devDependencies": {
+    "esbuild": "^0.27.2"
   }
 }
