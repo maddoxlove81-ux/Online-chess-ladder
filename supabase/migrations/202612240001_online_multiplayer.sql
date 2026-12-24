@@ -58,15 +58,14 @@ begin
     raise exception 'Sign in is required to play online.';
   end if;
 
-  -- Serialize queue pairing so two simultaneous requests cannot claim the same player.
   perform pg_advisory_xact_lock(hashtext('chess_ladder_matchmaking'));
 
   select player_id into v_opponent
   from public.chess_matchmaking_queue
   where player_id <> v_me
   order by queued_at
-  for update skip locked
-  limit 1;
+  limit 1
+  for update skip locked;
 
   if v_opponent is not null then
     delete from public.chess_matchmaking_queue where player_id in (v_me, v_opponent);
@@ -173,7 +172,6 @@ grant execute on function public.chess_leave_queue() to authenticated;
 grant execute on function public.chess_create_friend_game() to authenticated;
 grant execute on function public.chess_join_friend_game(text) to authenticated;
 
--- Allow Supabase Realtime to publish game-row changes.
 do $$
 begin
   if not exists (
