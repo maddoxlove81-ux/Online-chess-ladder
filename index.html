@@ -72,8 +72,30 @@ select{width:100%}button{cursor:pointer;background:#304958;font-weight:650}butto
  <div class="note">This first version plays locally against one adaptive practice bot. Your rating is saved on this device. Online matchmaking between real people needs a shared online database and live connection, which we'll add in the next stage.</div>
 </aside></main>
 <script type="module">
-import { Chess } from 'https://cdn.jsdelivr.net/npm/chess.js@1.4.0/+esm';
-import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+// Load browser libraries with a fallback CDN and a visible timeout error.
+async function loadBrowserModule(primary, fallback) {
+ const load = url => Promise.race([
+  import(url),
+  new Promise((_, reject) => setTimeout(() => reject(new Error('Library load timed out: '+url)), 12000))
+ ]);
+ try { return await load(primary); }
+ catch (firstError) {
+  console.warn('Primary library CDN failed; trying fallback.', firstError);
+  return await load(fallback);
+ }
+}
+document.querySelector('#onlineStatus').textContent='Loading online game libraries…';
+let Chess, createClient;
+try {
+ const chessModule = await loadBrowserModule('https://cdn.jsdelivr.net/npm/chess.js@1.4.0/+esm','https://esm.sh/chess.js@1.4.0');
+ const supabaseModule = await loadBrowserModule('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm','https://esm.sh/@supabase/supabase-js@2');
+ Chess = chessModule.Chess;
+ createClient = supabaseModule.createClient;
+ if (!Chess || !createClient) throw new Error('A required online library did not load correctly.');
+} catch (error) {
+ document.querySelector('#onlineStatus').textContent='Online library loading failed. Please refresh the page. '+(error.message||'');
+ throw error;
+}
 const game=new Chess();
 const board=document.querySelector('#board');
 const spriteCols={k:0,q:1,r:2,b:3,n:4,p:5};
