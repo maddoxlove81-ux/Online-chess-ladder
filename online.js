@@ -267,7 +267,8 @@ async function watchOnlineGame(gameId){
  if(!data.black_player){setOnlineStatus('Room created. Waiting for your friend to join…');}
  applyOnlineGame(data);
  gameChannel=supabaseClient.channel('chess-game-'+gameId,{config:{presence:{key:onlineUser.id}}})
- .on('presence',{event:'leave'},payload=>{if(payload.key!==onlineUser.id&&onlineGame&&onlineGame.status==='active')setOnlineStatus('Your opponent disconnected or left the game. You can leave this game using the Leave game button.');})\n .on('postgres_changes',{event:'UPDATE',schema:'public',table:'chess_games',filter:'id=eq.'+gameId},payload=>{
+ .on('presence',{event:'leave'},payload=>{if(payload.key!==onlineUser.id&&onlineGame&&onlineGame.status==='active')setOnlineStatus('Your opponent disconnected or left the game. You can leave this game using the Leave game button.');})
+ .on('postgres_changes',{event:'UPDATE',schema:'public',table:'chess_games',filter:'id=eq.'+gameId},payload=>{
   const row=payload.new;if(row.status==='active'||row.status==='completed')applyOnlineGame(row);
  }).subscribe(async status=>{if(status==='SUBSCRIBED'){try{await gameChannel.track({user_id:onlineUser.id,joined_at:new Date().toISOString()});}catch(e){console.warn('Could not publish online presence.',e);}}});
  document.querySelector('#leaveOnline').disabled=false;
