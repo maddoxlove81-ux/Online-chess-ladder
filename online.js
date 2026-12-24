@@ -246,15 +246,30 @@ function applyOnlineGame(row){
   setOnlineStatus('Game started! You are playing '+onlineColor+'.');
  }
 }
+async function leaveOnlineGame(){
+ if(!onlineGame){setOnlineStatus('You are not in an online game.');return;}
+ stopGameChannel();
+ if(matchTimer){clearInterval(matchTimer);matchTimer=null;}
+ onlineGame=null;onlineColor=null;onlineBusy=false;busy=false;selected=null;legal=[];pendingPromotion=null;
+ const host=document.querySelector('#promotionHost');if(host)host.innerHTML='';
+ gameRun++;game.reset();finish.recorded=false;
+ document.querySelector('#new').disabled=false;document.querySelector('#undo').disabled=false;
+ document.querySelector('#leaveOnline').disabled=true;
+ document.querySelector('#onlineRoom').textContent='';
+ setOnlineButtons(true);
+ render();setOnlineStatus('You left the online game. You can start another game or find a new opponent.');
+}
+document.querySelector('#leaveOnline').addEventListener('click',leaveOnlineGame);
 async function watchOnlineGame(gameId){
  stopGameChannel();
  const {data,error}=await supabaseClient.from('chess_games').select('*').eq('id',gameId).single();
  if(error)throw error;
  if(!data.black_player){setOnlineStatus('Room created. Waiting for your friend to join…');}
  applyOnlineGame(data);
- gameChannel=supabaseClient.channel('chess-game-'+gameId).on('postgres_changes',{event:'UPDATE',schema:'public',table:'chess_games',filter:'id=eq.'+gameId},payload=>{
+ gameChannel=supabaseClient.channel('chess-game-'+gameId,{config:{presence:{key:onlineUser.id}}})\n .on('presence',{event:'leave'},payload=>{if(payload.key!==onlineUser.id&&onlineGame&&onlineGame.status==='active')setOnlineStatus('Your opponent disconnected or left the game. You can leave this game using the Leave game button.');})\n .on('postgres_changes',{event:'UPDATE',schema:'public',table:'chess_games',filter:'id=eq.'+gameId},payload=>{
   const row=payload.new;if(row.status==='active'||row.status==='completed')applyOnlineGame(row);
- }).subscribe();
+ }).subscribe(async status=>{if(status==='SUBSCRIBED'){try{await gameChannel.track({user_id:onlineUser.id,joined_at:new Date().toISOString()});}catch(e){console.warn('Could not publish online presence.',e);}}});
+ document.querySelector('#leaveOnline').disabled=false;
 }
 async function startMatchedGame(info){
  if(matchTimer){clearInterval(matchTimer);matchTimer=null;}
