@@ -218,7 +218,23 @@ async function initOnline(){
 function stopGameChannel(){if(gameChannel&&supabaseClient)supabaseClient.removeChannel(gameChannel);gameChannel=null;}
 function applyOnlineGame(row){
  if(!row)return;
- onlineGame=row;game.load(row.fen);selected=null;legal=[];busy=false;
+ const previousPgn=onlineGame&&onlineGame.id===row.id?(onlineGame.pgn||''):null;
+ onlineGame=row;
+ // Restore the full move history so last-move highlights and move history remain visible.
+ if(row.pgn&&row.pgn.trim()){
+  try{game.loadPgn(row.pgn);}catch(err){console.warn('Could not restore online move history; loading current position.',err);game.load(row.fen);}
+ }else{
+  game.load(row.fen);
+ }
+ selected=null;legal=[];busy=false;
+ // Play a sound only when a genuinely new move arrives, not on the initial board load.
+ if(previousPgn!==null&&(row.pgn||'')!==previousPgn){
+  const lastMove=game.history({verbose:true}).slice(-1)[0];
+  if(lastMove){
+   const myColor=onlineColor==='white'?'w':'b';
+   playMoveSound(lastMove,lastMove.color===myColor?'self':'opponent');
+  }
+ }
  if(onlineColor==='black')flipped=true;
  document.querySelector('#new').disabled=true;document.querySelector('#undo').disabled=true;
  render();
