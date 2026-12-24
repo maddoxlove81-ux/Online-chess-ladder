@@ -169,7 +169,14 @@ function render(){
   }
   el.addEventListener('click',()=>clickSquare(sq));board.append(el);
  }
- document.querySelector('#status').textContent=onlineGame?(game.isGameOver()?(game.isCheckmate()?(game.turn()==='w'?'Checkmate — Black wins.':'Checkmate — White wins.'):'Game drawn.':game.turn()===(onlineColor==='white'?'w':'b')?'Your turn.':'Opponent’s turn…'):(game.isGameOver()?game.isCheckmate()?(game.turn()==='w'?'Checkmate — bot wins.':'Checkmate — you win!'):'Game drawn.':busy?'Bot is thinking…':game.turn()==='w'?'Your turn — choose a white piece.':'Bot to move.');
+ let statusText;
+ if(onlineGame){
+  if(game.isGameOver())statusText=game.isCheckmate()?(game.turn()==='w'?'Checkmate — Black wins.':'Checkmate — White wins.'):'Game drawn.';
+  else statusText=game.turn()===(onlineColor==='white'?'w':'b')?'Your turn.':'Opponent’s turn…';
+ }else{
+  statusText=game.isGameOver()?(game.isCheckmate()?(game.turn()==='w'?'Checkmate — bot wins.':'Checkmate — you win!'):'Game drawn.'):busy?'Bot is thinking…':game.turn()==='w'?'Your turn — choose a white piece.':'Bot to move.';
+ }
+ document.querySelector('#status').textContent=statusText;
  const sans=game.history();document.querySelector('#moves').textContent=sans.length?sans.map((m,i)=>(i%2===0?`${Math.floor(i/2)+1}. `:'')+m).join('  '):'No moves yet.';
 }
 function clickSquare(sq){
